@@ -698,6 +698,7 @@ simultaneous provider calls. Tune it in `config.yaml`:
 ```yaml
 mcp:
   discovery_concurrency: 4   # max simultaneous server connects; 0 = unlimited
+  initial_connect_retries: 3 # retries after a failed initial connect before parking; 0 = park at once
 plugins:
   mcp_tools:                 # per-server include/exclude overrides for plugin MCP servers
     meshy:

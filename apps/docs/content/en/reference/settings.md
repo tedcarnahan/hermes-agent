@@ -895,6 +895,7 @@ A flag lasts for one launch. API keys and other secrets are variables, not setti
 |---|---|---|---|---|
 | `mcp.auto_reload_on_config_change` | `true` |  |  | [Advanced settings](./advanced-settings.md) |
 | `mcp.discovery_concurrency` | `4` |  |  | [Running Many Gateways at Once](../user-guide/multi-profile-gateways.md) |
+| `mcp.initial_connect_retries` | `3` |  |  | [MCP Config Reference](./mcp-config-reference.md) |
 
 ## mcp_discovery_timeout [#mcp_discovery_timeout]
 

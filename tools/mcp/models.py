@@ -232,6 +232,54 @@ def _resolve_tool_timeout(config: dict) -> float:
     return _DEFAULT_TOOL_TIMEOUT
 
 
+def _retry_count(value: Any) -> Optional[int]:
+    """A configured retry count, or ``None`` when the value is not a non-negative integer.
+
+    ``bool`` is rejected on purpose: YAML ``true`` would otherwise count as one retry.
+    """
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        return None
+    return value
+
+
+def _resolve_initial_connect_retries(config: Optional[dict] = None) -> int:
+    """Retries after a failed initial MCP connect before the server is parked.
+
+    Resolution order: the server entry's ``initial_connect_retries``, then
+    ``mcp.initial_connect_retries`` in config.yaml, then ``_MAX_INITIAL_CONNECT_RETRIES`` (3).
+    Invalid values are ignored with a warning. ``0`` parks after the first failed attempt.
+
+    The backoff doubles per retry (1, 2, 4, ... capped at 60 s, +/-20% jitter), so the default of
+    3 spans about 7 s, while 8 spans about 2 min. Raise it on hosts whose DNS or network answers
+    late after wake; lower it to park a genuinely dead server sooner.
+    """
+    if isinstance(config, dict):
+        raw = config.get("initial_connect_retries")
+        if raw is not None:
+            retries = _retry_count(raw)
+            if retries is not None:
+                return retries
+            logger.warning("MCP server initial_connect_retries=%r is not a non-negative integer; ignoring", raw)
+    try:
+        from hermes_cli.config import load_config  # health: allow PLC0415 -- lazy: hermes_cli.config is optional in minimal runtimes
+
+        raw = (load_config().get("mcp") or {}).get("initial_connect_retries")
+    except Exception:
+        logger.debug("mcp.initial_connect_retries resolution failed", exc_info=True)
+        return _MAX_INITIAL_CONNECT_RETRIES
+    if raw is None:
+        return _MAX_INITIAL_CONNECT_RETRIES
+    retries = _retry_count(raw)
+    if retries is not None:
+        return retries
+    logger.warning(
+        "mcp.initial_connect_retries=%r is not a non-negative integer; using %d",
+        raw,
+        _MAX_INITIAL_CONNECT_RETRIES,
+    )
+    return _MAX_INITIAL_CONNECT_RETRIES
+
+
 def _jittered(seconds: float) -> float:
     return max(0.0, seconds * random.uniform(1.0 - _BACKOFF_JITTER, 1.0 + _BACKOFF_JITTER))
 

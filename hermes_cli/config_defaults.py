@@ -503,8 +503,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # up by the between-turns refresh (agent/turn_context.py), so keep it small — a dead server adds
     # this much to first-response latency.
     "mcp_discovery_timeout": 1.5,
-    # Single-query mode (``hermes -q/-z``) has no later turn, so there a tool call waits this long for
-    # its server's first connection, counted from when discovery began. The start does not wait.
+    # Single-query mode (``hermes -q/-z``) has no later turn: a tool call waits this long for a first connect.
     "mcp_single_query_discovery_timeout": 15.0,
     "mcp": {  # MCP runtime behavior (distinct from mcp_servers: definitions and auxiliary.mcp).
         # Auto-reload MCP connections when config.yaml's mcp_servers changes (CLI watcher). Every
@@ -512,11 +511,12 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # re-sends the full prefix) — costly on long-context models. When false the watcher still
         # detects the change and prints /reload mcp guidance.
         "auto_reload_on_config_change": True,
-        # Max MCP servers connected (and their stdio child trees spawned) at once per discovery
-        # pass — at boot, on /reload mcp and on the config watcher's reconcile. Unbounded, a config
-        # with N servers spawns N process trees in the same instant (RAM/CPU spike, 429 fan-out on
-        # multi-profile fleets). 0 = unlimited.
+        # Max MCP servers connecting at once per discovery pass (boot, /reload mcp, config watcher);
+        # each spawns a child tree, so unbounded is a RAM/CPU spike and a 429 fan-out. 0 = unlimited.
         "discovery_concurrency": 4,
+        # Retries after a failed initial MCP connect before parking; backoff doubles (1..60 s), so
+        # 3 spans ~7 s and 8 ~2 min. 0 = park on the first failure. A server entry overrides it.
+        "initial_connect_retries": 3,
     },
     # Tool-output truncation. max_bytes: terminal_tool output cap in chars (head+tail kept; 50_000 ≈
     # 12-15K tokens). max_lines: max `limit` one read_file call may request before clamping.

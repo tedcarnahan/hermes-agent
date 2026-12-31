@@ -179,6 +179,7 @@ class MCPServerTask:
         self._sends_header_credentials = False
         self._resolved_identity: Optional[str] = None
         self._single_instance: bool = False
+        self._initial_connect_retries: int = _MAX_INITIAL_CONNECT_RETRIES
         self._parked_probe_failures: int = 0
         self._park_quiet: bool = False
         self._inflight_tasks: set = set()
@@ -675,6 +676,7 @@ class MCPServerTask:
         self.tool_timeout = _resolve_tool_timeout(config)
         self._auth_type = (config.get("auth") or "").lower().strip()
         self._single_instance = bool(config.get("single_instance"))
+        self._initial_connect_retries = _models._resolve_initial_connect_retries(config)
         self._idle_timeout_seconds = _get_lifecycle_seconds(config, "idle_timeout_seconds")
         self._max_lifetime_seconds = _get_lifecycle_seconds(config, "max_lifetime_seconds")
         _ensure_mcp_sdk()
@@ -858,7 +860,7 @@ class MCPServerTask:
         self._publish_error(exc)
         if await self._park(revival_reason, quiet=quiet):
             return False
-        budget.initial_retries, self._reconnect_retries = _models._MAX_INITIAL_CONNECT_RETRIES, 0
+        budget.initial_retries, self._reconnect_retries = self._initial_connect_retries, 0
         budget.backoff, budget.started = 1.0, time.monotonic()
         self._error = None
         self._ready.clear()
@@ -999,14 +1001,14 @@ class MCPServerTask:
             )
             return await self._park_initial_failure(exc, _RATE_LIMITED_PARK, budget)
         budget.initial_retries += 1
-        if budget.initial_retries > _models._MAX_INITIAL_CONNECT_RETRIES:
+        if budget.initial_retries > self._initial_connect_retries:
             if self._single_instance and not self._is_http():
                 logger.warning(
                     "MCP server '%s' failed initial connection after %d attempts and is marked single_instance; "
                     "another process likely holds its resource, parking quietly "
                     "(no self-probe; an explicit `hermes mcp` refresh or reconnect revives it): %s: %s",
                     self.name,
-                    _models._MAX_INITIAL_CONNECT_RETRIES,
+                    self._initial_connect_retries,
                     type(root).__name__,
                     root,
                 )
@@ -1017,7 +1019,7 @@ class MCPServerTask:
                 "MCP server '%s' failed initial connection after %d attempts, parking until a reconnect is "
                 "requested (state: connecting → parked): %s: %s",
                 self.name,
-                _models._MAX_INITIAL_CONNECT_RETRIES,
+                self._initial_connect_retries,
                 type(root).__name__,
                 root,
             )
@@ -1026,7 +1028,7 @@ class MCPServerTask:
             "MCP server '%s' initial connection failed (attempt %d/%d), retrying in %.0fs: %s: %s",
             self.name,
             budget.initial_retries,
-            _models._MAX_INITIAL_CONNECT_RETRIES,
+            self._initial_connect_retries,
             budget.backoff,
             type(root).__name__,
             root,
